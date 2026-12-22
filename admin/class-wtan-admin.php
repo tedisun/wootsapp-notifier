@@ -567,10 +567,11 @@ class WTAN_Admin {
 			'— WootsApp Notifier by Tedisun',
 		] );
 
-		$result = WTAN_Api::send( $phone, $message );
+		$result     = WTAN_Api::send( $phone, $message );
+		$sent_phone = ! empty( $result['resolved_number'] ) ? $result['resolved_number'] : $phone;
 
 		if ( $result['success'] ) {
-			wp_send_json_success( 'Message envoyé avec succès sur ' . $phone );
+			wp_send_json_success( 'Message envoyé avec succès sur ' . $sent_phone );
 		} else {
 			wp_send_json_error( sprintf( 'Échec (HTTP %d) : %s', $result['code'], $result['body'] ) );
 		}

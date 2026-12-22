@@ -93,10 +93,13 @@ class WTAN_Phone {
 
 		// ≥ 10 chiffres sans "0" initial → l'indicatif pays est déjà inclus → passer tel quel.
 		if ( strlen( $digits ) >= 10 && strpos( $digits, '0' ) !== 0 ) {
-			// Si le pays de facturation est connu, la longueur totale doit correspondre,
-			// sinon le numéro est probablement incomplet (ex: ancien format CI/BJ saisi
-			// avec le nouvel indicatif) et doit être rejeté plutôt qu'envoyé tel quel.
-			if ( $info && strlen( $digits ) !== strlen( $info['dial'] ) + $info['local'] ) {
+			// Côte d'Ivoire : accepter aussi l'ancien format WhatsApp à 8 chiffres (225 + 8 = 11 chiffres)
+			// en plus du format actuel à 10 chiffres (225 + 10 = 13 chiffres).
+			$is_legacy_ci = ( 'CI' === $country && 0 === strpos( $digits, '225' ) && 11 === strlen( $digits ) );
+
+			// Si le numéro commence par l'indicatif du pays de facturation connu, vérifier que la longueur
+			// totale correspond (ex: évite un numéro incomplet), sans bloquer un numéro international d'un autre pays.
+			if ( $info && 0 === strpos( $digits, $info['dial'] ) && ! $is_legacy_ci && strlen( $digits ) !== strlen( $info['dial'] ) + $info['local'] ) {
 				return false;
 			}
 			return $digits . '@s.whatsapp.net';
@@ -112,11 +115,50 @@ class WTAN_Phone {
 			return $info['dial'] . $stripped . '@s.whatsapp.net';
 		}
 
+		// Côte d'Ivoire : accepter également un numéro local saisi à l'ancien format 8 chiffres
+		// (WTAN_Api::resolve_number testera ensuite 8 et 10 chiffres auprès d'Evolution API).
+		if ( 'CI' === $country && 8 === strlen( $digits ) && strpos( $digits, '0' ) !== 0 ) {
+			return '225' . $digits . '@s.whatsapp.net';
+		}
+
 		// Fallback : 8 chiffres ET pays de facturation inconnu → Burkina Faso (compatibilité ascendante).
 		if ( ! $info && 8 === strlen( $stripped ) ) {
 			return '226' . $stripped . '@s.whatsapp.net';
 		}
 
 		return false;
+	}
+
+	/**
+	 * Construit les variantes WhatsApp candidates pour les pays à double numérotation
+	 * (Côte d'Ivoire +225 : comptes WhatsApp pré-2021 restés sur 8 chiffres vs nouveaux sur 10 chiffres).
+	 *
+	 * Le numéro normalisé initial est toujours placé en premier. Pour tous les autres pays
+	 * (BF, BJ, SN, CM, FR…), un seul élément est retourné (aucun appel API supplémentaire).
+	 *
+	 * @param  string $number Numéro ou JID WhatsApp (ex: "2250768424134@s.whatsapp.net").
+	 * @return string[]       Liste dédupliquée de numéros (chiffres uniquement), ordre de priorité.
+	 */
+	public static function build_candidates( string $number ): array {
+		$bare   = preg_replace( '/@.*$/', '', $number );
+		$digits = preg_replace( '/\D+/', '', (string) $bare );
+
+		if ( empty( $digits ) ) {
+			return [];
+		}
+
+		$candidates = [ $digits ];
+
+		// Côte d'Ivoire (+225) : 10 chiffres (225 + 01/05/07/08/09 + 8 chiffres) → tester aussi 8 chiffres.
+		if ( 13 === strlen( $digits ) && preg_match( '/^225(01|05|07|08|09)(\d{8})$/', $digits, $m ) ) {
+			$candidates[] = '225' . $m[2];
+		} elseif ( 11 === strlen( $digits ) && preg_match( '/^225(\d{8})$/', $digits, $m ) ) {
+			// Ancien format 8 chiffres → tester aussi les 3 préfixes mobiles majeurs (Orange 07, MTN 05, Moov 01).
+			$candidates[] = '22507' . $m[1];
+			$candidates[] = '22505' . $m[1];
+			$candidates[] = '22501' . $m[1];
+		}
+
+		return array_values( array_unique( $candidates ) );
 	}
 }

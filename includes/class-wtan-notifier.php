@@ -74,13 +74,17 @@ class WTAN_Notifier {
 			return;
 		}
 
-		$message = $this->render_template( $order );
-		$result  = WTAN_Api::send( $phone, $message );
+		$message    = $this->render_template( $order );
+		$result     = WTAN_Api::send( $phone, $message );
+		$sent_phone = ! empty( $result['resolved_number'] ) ? $result['resolved_number'] : $phone;
 
-		WTAN_Logger::insert( $order_id, $phone, $result['success'], $result['body'] );
+		WTAN_Logger::insert( $order_id, $sent_phone, $result['success'], $result['body'] );
 
 		if ( $result['success'] ) {
-			$order->add_order_note( '✅ Notification WhatsApp envoyée avec succès.' );
+			$note = $sent_phone !== $phone
+				? sprintf( '✅ Notification WhatsApp envoyée avec succès (JID résolu : %s).', $sent_phone )
+				: '✅ Notification WhatsApp envoyée avec succès.';
+			$order->add_order_note( $note );
 			$order->update_meta_data( '_wtan_notification_sent', '1' );
 			$order->save();
 		} else {

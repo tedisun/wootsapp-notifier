@@ -6,6 +6,17 @@ Format : [Versioning sémantique](https://semver.org/lang/fr/)
 
 ---
 
+## [1.7.1] — 2026-12-22
+
+### Corrigé
+- **Livraison WhatsApp Côte d'Ivoire (comptes 10 chiffres vs 8 chiffres)** : les comptes WhatsApp ivoiriens créés avant la réforme de janvier 2021 restent enregistrés sur l'ancien identifiant à 8 chiffres (`225XXXXXXXX@s.whatsapp.net`) tandis que les plus récents utilisent 10 chiffres (`22507/05/01XXXXXXXX@s.whatsapp.net`).
+  - `WTAN_Phone::build_candidates()` génère les variantes 10 ↔ 8 chiffres uniquement pour les numéros `+225` (aucun appel supplémentaire pour les autres pays).
+  - `WTAN_Api::resolve_number()` interroge `POST /chat/whatsappNumbers/{instance}` avant l'envoi et sélectionne automatiquement le JID réellement enregistré sur WhatsApp, avec repli transparent sur le numéro initial en cas d'erreur réseau.
+  - `WTAN_Phone::normalize()` accepte désormais aussi les numéros ivoiriens saisis à l'ancien format 8 chiffres (`68424134` ou `+22568424134` avec pays `CI`) au lieu de les rejeter.
+  - Le JID effectivement utilisé est consigné dans les logs et dans la note de commande WooCommerce.
+
+---
+
 ## [1.7.0] — 2026-07-09
 
 ### Ajouté
